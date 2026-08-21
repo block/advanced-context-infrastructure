@@ -1,0 +1,670 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/aci/schemas/packet.schema.json",
+  "title": "ACI v3.0 Immutable Packet",
+  "description": "Base contract for minimum, immutable facts produced by read-only scouts and consumed by a local ACI synthesizer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "packet_id",
+    "packet_type",
+    "produced_at",
+    "scheduled_for",
+    "producer",
+    "run",
+    "reporting_period",
+    "sources",
+    "data",
+    "quality",
+    "integrity"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "3.0"
+    },
+    "packet_id": {
+      "type": "string",
+      "pattern": "^pkt_[a-z0-9][a-z0-9_-]{7,127}$",
+      "description": "Opaque packet key. Do not embed a provider source identifier."
+    },
+    "packet_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{2,63}$"
+    },
+    "produced_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "scheduled_for": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "producer": {
+      "$ref": "#/$defs/producer"
+    },
+    "run": {
+      "$ref": "#/$defs/run"
+    },
+    "reporting_period": {
+      "$ref": "#/$defs/reportingPeriod"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    },
+    "data": {
+      "type": "object"
+    },
+    "quality": {
+      "$ref": "#/$defs/quality"
+    },
+    "integrity": {
+      "$ref": "#/$defs/integrity"
+    },
+    "supersedes_packet_id": {
+      "type": "string",
+      "pattern": "^pkt_[a-z0-9][a-z0-9_-]{7,127}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "packet_type": {
+            "const": "financial_health"
+          }
+        },
+        "required": [
+          "packet_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/financialHealthData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "run": {
+            "properties": {
+              "state": {
+                "const": "READY"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "quality": {
+            "properties": {
+              "unavailable": {
+                "maxItems": 0
+              },
+              "validation": {
+                "const": "PASSED"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "state": {
+      "type": "string",
+      "enum": [
+        "READY",
+        "DEGRADED",
+        "BLOCKED"
+      ]
+    },
+    "availability": {
+      "type": "string",
+      "enum": [
+        "AVAILABLE",
+        "UNAVAILABLE"
+      ]
+    },
+    "unavailableReason": {
+      "type": "string",
+      "enum": [
+        "NOT_PROVIDED",
+        "NOT_CLOSED",
+        "SOURCE_UNREACHABLE",
+        "PERMISSION_DENIED",
+        "VALIDATION_FAILED",
+        "STALE",
+        "NOT_APPLICABLE",
+        "REDACTED_BY_POLICY"
+      ]
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "runtime",
+        "software_version"
+      ],
+      "properties": {
+        "role": {
+          "const": "read_only_scout"
+        },
+        "runtime": {
+          "type": "string",
+          "enum": [
+            "cloud",
+            "local"
+          ]
+        },
+        "software_version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "idempotency_key",
+        "attempt",
+        "state",
+        "reason_codes"
+      ],
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^idem_[a-f0-9]{32,64}$"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "state": {
+          "$ref": "#/$defs/state"
+        },
+        "reason_codes": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          }
+        }
+      }
+    },
+    "reportingPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_date",
+        "end_date",
+        "as_of_date",
+        "timezone",
+        "closed_through"
+      ],
+      "properties": {
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "as_of_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "closed_through": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alias",
+        "skill",
+        "access",
+        "collected_at",
+        "records_observed"
+      ],
+      "properties": {
+        "alias": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{2,63}$"
+        },
+        "skill": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{2,63}$"
+        },
+        "access": {
+          "const": "read_only"
+        },
+        "collected_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "records_observed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
+    },
+    "unavailableItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "reason"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_/-]{1,255}$"
+        },
+        "reason": {
+          "$ref": "#/$defs/unavailableReason"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "validation",
+        "redaction_checked",
+        "raw_content_included",
+        "omissions",
+        "unavailable"
+      ],
+      "properties": {
+        "validation": {
+          "type": "string",
+          "enum": [
+            "PASSED",
+            "FAILED"
+          ]
+        },
+        "redaction_checked": {
+          "const": true
+        },
+        "raw_content_included": {
+          "const": false
+        },
+        "omissions": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "unavailable": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/unavailableItem"
+          }
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "canonicalization",
+        "digest"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "SHA-256"
+        },
+        "canonicalization": {
+          "const": "sorted-keys-compact-json-without-integrity"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit",
+        "availability"
+      ],
+      "properties": {
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,15}$"
+        },
+        "availability": {
+          "const": "AVAILABLE"
+        }
+      }
+    },
+    "metricSet": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/metric"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{1,63}$"
+      },
+      "minProperties": 1,
+      "maxProperties": 32
+    },
+    "availableClosedPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "start_date",
+        "end_date",
+        "availability",
+        "close_status",
+        "metrics"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "availability": {
+          "const": "AVAILABLE"
+        },
+        "close_status": {
+          "const": "CLOSED"
+        },
+        "metrics": {
+          "$ref": "#/$defs/metricSet"
+        }
+      }
+    },
+    "unavailableClosedPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "start_date",
+        "end_date",
+        "availability",
+        "unavailable_reason",
+        "close_status"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "availability": {
+          "const": "UNAVAILABLE"
+        },
+        "unavailable_reason": {
+          "$ref": "#/$defs/unavailableReason"
+        },
+        "close_status": {
+          "type": "string",
+          "enum": [
+            "CLOSED",
+            "NOT_CLOSED",
+            "UNKNOWN"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      }
+    },
+    "closedPeriod": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/availableClosedPeriod"
+        },
+        {
+          "$ref": "#/$defs/unavailableClosedPeriod"
+        }
+      ]
+    },
+    "availableMtdPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "start_date",
+        "end_date",
+        "as_of",
+        "availability",
+        "close_status",
+        "metrics"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "availability": {
+          "const": "AVAILABLE"
+        },
+        "close_status": {
+          "const": "PRELIMINARY"
+        },
+        "metrics": {
+          "$ref": "#/$defs/metricSet"
+        }
+      }
+    },
+    "unavailableMtdPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "start_date",
+        "end_date",
+        "as_of",
+        "availability",
+        "unavailable_reason",
+        "close_status"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "availability": {
+          "const": "UNAVAILABLE"
+        },
+        "unavailable_reason": {
+          "$ref": "#/$defs/unavailableReason"
+        },
+        "close_status": {
+          "const": "PRELIMINARY"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      }
+    },
+    "mtdPeriod": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/availableMtdPeriod"
+        },
+        {
+          "$ref": "#/$defs/unavailableMtdPeriod"
+        }
+      ]
+    },
+    "financialHealthData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "unit_scale",
+        "accounting_basis",
+        "close_calendar_confirmed",
+        "periods",
+        "reconciliation"
+      ],
+      "properties": {
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "unit_scale": {
+          "type": "string",
+          "enum": [
+            "whole_units",
+            "thousands",
+            "millions"
+          ]
+        },
+        "accounting_basis": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{2,63}$"
+        },
+        "close_calendar_confirmed": {
+          "type": "boolean"
+        },
+        "periods": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ytd_through_prior_closed_month",
+            "prior_month_close",
+            "month_to_date"
+          ],
+          "properties": {
+            "ytd_through_prior_closed_month": {
+              "$ref": "#/$defs/closedPeriod"
+            },
+            "prior_month_close": {
+              "$ref": "#/$defs/closedPeriod"
+            },
+            "month_to_date": {
+              "$ref": "#/$defs/mtdPeriod"
+            }
+          }
+        },
+        "reconciliation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "tolerance",
+            "checks"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "PASSED",
+                "FAILED",
+                "NOT_RUN"
+              ]
+            },
+            "tolerance": {
+              "type": "number",
+              "minimum": 0
+            },
+            "checks": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{2,63}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

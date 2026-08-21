@@ -1,0 +1,289 @@
+# ACI Control Panel v3.0 — generic starter configuration
+# Copy this file outside the repository and customize aliases and local paths.
+# Never place credentials, private links, provider resource IDs, raw content, or
+# canonical vault content in this file.
+
+version: "3.0"
+display_name: "ACI Control Panel"
+environment: "local"
+reporting_timezone: "Etc/UTC"
+config_revision: "starter-1"
+
+control_plane:
+  default_deny: true
+  content_free_logs: true
+  secrets_from_environment_only: true
+  schedules_kill_switch: true
+  store_source_payloads: false
+
+storage:
+  # All paths are local and must resolve inside the operator's approved workspace.
+  packet_root: "./runtime/control-panel/packets"
+  incoming: "./runtime/control-panel/packets/incoming"
+  accepted_append_only: "./runtime/control-panel/packets/accepted"
+  quarantine: "./runtime/control-panel/packets/quarantine"
+  sealed_briefs: "./runtime/control-panel/sealed-briefs"
+  proposed_changes: "./runtime/control-panel/proposed-changes"
+  cloud_vault_storage_allowed: false
+  packet_retention_days: 30
+  sealed_brief_retention_days: 90
+
+authentication:
+  credential_mode: "short_lived"
+  separate_identity_per_skill: true
+  scout_write_scopes_allowed: false
+  credentials_in_config_allowed: false
+
+source_allowlist:
+  - alias: "approved_schedule_summary"
+    enabled: false
+    access: "read_only"
+    runtime: "cloud_or_local"
+    allowed_skills:
+      - "schedule_summary_reader"
+    allowed_fields:
+      - "time_window"
+      - "event_category"
+      - "preparation_required"
+    maximum_lookback_hours: 24
+    maximum_lookahead_hours: 24
+    maximum_records: 50
+    maximum_response_bytes: 65536
+    raw_content_allowed: false
+    attachments_allowed: false
+    source_record_identifiers_allowed: false
+
+  - alias: "approved_financial_summary"
+    enabled: false
+    access: "read_only"
+    runtime: "cloud_or_local"
+    allowed_skills:
+      - "financial_summary_reader"
+      - "close_calendar_reader"
+    allowed_fields:
+      - "reporting_period"
+      - "close_status"
+      - "inflow"
+      - "outflow"
+      - "net"
+      - "currency"
+      - "unit_scale"
+    maximum_lookback_hours: 9600
+    maximum_lookahead_hours: 0
+    maximum_records: 100
+    maximum_response_bytes: 65536
+    raw_content_allowed: false
+    transaction_records_allowed: false
+    source_record_identifiers_allowed: false
+
+skills:
+  schedule_summary_reader:
+    enabled: false
+    role: "read_only_scout"
+    packet_types:
+      - "schedule_summary"
+    arbitrary_queries_allowed: false
+    writes_allowed: false
+
+  financial_summary_reader:
+    enabled: false
+    role: "read_only_scout"
+    packet_types:
+      - "financial_health"
+    aggregate_only: true
+    arbitrary_queries_allowed: false
+    writes_allowed: false
+
+  close_calendar_reader:
+    enabled: false
+    role: "read_only_scout"
+    packet_types:
+      - "financial_health"
+    aggregate_only: true
+    arbitrary_queries_allowed: false
+    writes_allowed: false
+
+jobs:
+  daily_schedule_packet:
+    enabled: false
+    mode: "shadow"
+    runtime: "cloud_or_local"
+    source_aliases:
+      - "approved_schedule_summary"
+    skills:
+      - "schedule_summary_reader"
+    packet_type: "schedule_summary"
+    timeout_seconds: 60
+    maximum_packet_bytes: 65536
+    maximum_packet_records: 50
+
+  financial_health_packet:
+    enabled: false
+    mode: "shadow"
+    runtime: "cloud_or_local"
+    source_aliases:
+      - "approved_financial_summary"
+    skills:
+      - "financial_summary_reader"
+      - "close_calendar_reader"
+    packet_type: "financial_health"
+    timeout_seconds: 90
+    maximum_packet_bytes: 65536
+    maximum_packet_records: 100
+    financial_periods_required:
+      - "ytd_through_prior_closed_month"
+      - "prior_month_close"
+      - "month_to_date_or_explicit_unavailable"
+
+schedules:
+  daily_schedule_summary:
+    enabled: false
+    mode: "shadow"
+    job: "daily_schedule_packet"
+    cron: "0 6 * * *"
+    timezone: "Etc/UTC"
+    freshness_deadline_minutes: 120
+
+  monthly_financial_health:
+    enabled: false
+    mode: "shadow"
+    job: "financial_health_packet"
+    cron: "0 7 * * *"
+    timezone: "Etc/UTC"
+    freshness_deadline_minutes: 180
+
+orchestrator:
+  idempotency:
+    enabled: true
+    key_fields:
+      - "schedule_name"
+      - "scheduled_for"
+      - "packet_type"
+      - "config_revision"
+    conflict_policy: "reject_and_alert"
+  retries:
+    maximum_attempts: 3
+    strategy: "exponential_backoff_with_jitter"
+    initial_delay_seconds: 5
+    maximum_delay_seconds: 60
+    transient_categories:
+      - "temporary_network_failure"
+      - "rate_limited"
+      - "runtime_interrupted_before_acceptance"
+    never_retry_categories:
+      - "permission_denied"
+      - "allowlist_rejection"
+      - "schema_validation_failed"
+      - "semantic_validation_failed"
+      - "attempted_write"
+
+packet_contract:
+  schema_path: "./templates/packet.schema.json"
+  schema_version: "3.0"
+  reject_unknown_top_level_fields: true
+  reject_duplicate_json_keys: true
+  immutable_after_acceptance: true
+  correction_mode: "new_packet_with_supersedes_reference"
+  digest:
+    algorithm: "SHA-256"
+    canonicalization: "sorted-keys-compact-json-without-integrity"
+  forbidden_content:
+    - "raw_transcripts"
+    - "full_message_bodies"
+    - "attachment_bytes"
+    - "credentials"
+    - "private_resource_links"
+    - "provider_source_identifiers"
+    - "prompt_traces"
+    - "canonical_vault_content"
+
+synthesis:
+  runtime: "local_only"
+  canonical_vault_access: "read_only"
+  packet_input: "accepted_only"
+  output: "sealed_brief"
+  status_values:
+    - "READY"
+    - "DEGRADED"
+    - "BLOCKED"
+  unavailable_values_must_be_explicit: true
+  proposed_changes_directory: "./runtime/control-panel/proposed-changes"
+  autonomous_vault_writes_allowed: false
+  autonomous_external_writes_allowed: false
+
+canonical_writer:
+  runtime: "local_only"
+  enabled: false
+  human_approval_required: true
+  exact_diff_required: true
+  file_scope_required: true
+  external_writes_allowed: false
+  read_back_verification_required: true
+
+live_delta:
+  enabled_by_default: false
+  human_initiated_only: true
+  source_allowlist_required: true
+  maximum_lookback_minutes: 120
+  maximum_calls: 3
+  maximum_records: 25
+  timeout_seconds: 30
+  writes_allowed: false
+  may_modify_sealed_brief: false
+  may_modify_canonical_vault: false
+
+observability:
+  metadata_only: true
+  record:
+    - "scheduled_for"
+    - "started_at"
+    - "finished_at"
+    - "config_revision"
+    - "schema_version"
+    - "source_alias"
+    - "skill_name"
+    - "attempt_count"
+    - "terminal_state"
+    - "records_observed"
+    - "fields_emitted"
+    - "packet_bytes"
+    - "validation_reason_codes"
+    - "packet_digest"
+    - "sealed_brief_id"
+    - "freshness_age"
+    - "canonical_write_verification"
+  never_record:
+    - "source_payload"
+    - "packet_payload_copy"
+    - "raw_content"
+    - "credentials"
+    - "private_links"
+    - "vault_excerpt"
+  alerts:
+    - "missed_schedule"
+    - "retry_exhausted"
+    - "packet_quarantined"
+    - "required_input_stale"
+    - "brief_blocked"
+    - "unexpected_volume_change"
+    - "permission_expansion_attempt"
+
+rollout:
+  current_stage: "schema_only"
+  allowed_stages:
+    - "schema_only"
+    - "shadow"
+    - "compare"
+    - "canary"
+    - "active"
+  expand_one_source_at_a_time: true
+  human_review_required_through_canary: true
+
+rollback:
+  disable_schedules_first: true
+  revoke_scout_credentials_on_policy_breach: true
+  stop_packet_promotion: true
+  preserve_immutable_packets_and_briefs: true
+  restore_previous_config_and_schema: true
+  resume_in_shadow_mode: true
+  autonomous_vault_rollback_allowed: false

@@ -1,0 +1,135 @@
+{
+  "schema_version": "3.0",
+  "packet_id": "pkt_financial_example_0001",
+  "packet_type": "financial_health",
+  "produced_at": "2030-05-15T07:00:00Z",
+  "scheduled_for": "2030-05-15T07:00:00Z",
+  "producer": {
+    "role": "read_only_scout",
+    "runtime": "local",
+    "software_version": "example-1.0"
+  },
+  "run": {
+    "idempotency_key": "idem_0123456789abcdef0123456789abcdef",
+    "attempt": 1,
+    "state": "READY",
+    "reason_codes": []
+  },
+  "reporting_period": {
+    "start_date": "2030-01-01",
+    "end_date": "2030-05-15",
+    "as_of_date": "2030-05-15",
+    "timezone": "Etc/UTC",
+    "closed_through": "2030-04-30"
+  },
+  "sources": [
+    {
+      "alias": "approved_financial_summary",
+      "skill": "financial_summary_reader",
+      "access": "read_only",
+      "collected_at": "2030-05-15T06:58:00Z",
+      "records_observed": 6
+    },
+    {
+      "alias": "approved_financial_summary",
+      "skill": "close_calendar_reader",
+      "access": "read_only",
+      "collected_at": "2030-05-15T06:58:30Z",
+      "records_observed": 1
+    }
+  ],
+  "data": {
+    "currency": "USD",
+    "unit_scale": "whole_units",
+    "accounting_basis": "approved_summary_basis",
+    "close_calendar_confirmed": true,
+    "periods": {
+      "ytd_through_prior_closed_month": {
+        "label": "YTD through prior closed month",
+        "start_date": "2030-01-01",
+        "end_date": "2030-04-30",
+        "availability": "AVAILABLE",
+        "close_status": "CLOSED",
+        "metrics": {
+          "inflow": {
+            "value": 400000,
+            "unit": "USD",
+            "availability": "AVAILABLE"
+          },
+          "outflow": {
+            "value": 300000,
+            "unit": "USD",
+            "availability": "AVAILABLE"
+          },
+          "net": {
+            "value": 100000,
+            "unit": "USD",
+            "availability": "AVAILABLE"
+          }
+        }
+      },
+      "prior_month_close": {
+        "label": "Prior-month close",
+        "start_date": "2030-04-01",
+        "end_date": "2030-04-30",
+        "availability": "AVAILABLE",
+        "close_status": "CLOSED",
+        "metrics": {
+          "inflow": {
+            "value": 100000,
+            "unit": "USD",
+            "availability": "AVAILABLE"
+          },
+          "outflow": {
+            "value": 75000,
+            "unit": "USD",
+            "availability": "AVAILABLE"
+          },
+          "net": {
+            "value": 25000,
+            "unit": "USD",
+            "availability": "AVAILABLE"
+          }
+        }
+      },
+      "month_to_date": {
+        "label": "Month to date",
+        "start_date": "2030-05-01",
+        "end_date": "2030-05-15",
+        "as_of": "2030-05-15T06:58:00Z",
+        "availability": "UNAVAILABLE",
+        "unavailable_reason": "NOT_PROVIDED",
+        "close_status": "PRELIMINARY",
+        "note": "The approved source does not provide month-to-date values."
+      }
+    },
+    "reconciliation": {
+      "status": "PASSED",
+      "tolerance": 0.01,
+      "checks": [
+        "net_equals_inflow_minus_outflow",
+        "closed_period_endpoint_matches_calendar"
+      ]
+    }
+  },
+  "quality": {
+    "validation": "PASSED",
+    "redaction_checked": true,
+    "raw_content_included": false,
+    "omissions": [
+      "Month-to-date values are not exposed by the approved aggregate source."
+    ],
+    "unavailable": [
+      {
+        "path": "/data/periods/month_to_date",
+        "reason": "NOT_PROVIDED",
+        "detail": "The approved aggregate source does not expose month-to-date values."
+      }
+    ]
+  },
+  "integrity": {
+    "algorithm": "SHA-256",
+    "canonicalization": "sorted-keys-compact-json-without-integrity",
+    "digest": "sha256:33e5d60c5eb09e6a142d5fe0a277ed352283a17252c63e7ca477742dd2ec4c22"
+  }
+}

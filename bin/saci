@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PYTHONPATH="$ROOT" exec /usr/bin/python3 -m saci_core.cli "$@"
+PYTHONPATH="$ROOT" exec python3 -m saci_core.cli "$@"

@@ -4,6 +4,15 @@ All notable changes to Advanced Context Infrastructure (ACI) are documented
 here. The project uses major releases for changes to trust boundaries and
 contracts, not only file format changes.
 
+## [4.0.0-alpha.1] — 2026-12-10 (SACI — Super Advanced Context Infrastructure)
+
+### Added
+- **SACI Clean-Room Core (`saci_core/` + `bin/saci`):** Tool-agnostic Python 3.9+ context engine separated strictly from local user vaults (`~/my_saci_vault/`, `chmod 700`).
+- **3-Tier External Intake Assessment Wizard (`./bin/saci assess`):** Scans existing MCP servers (Cursor, Claude Desktop, Claude Code, Goose, Codex), installed local CLIs, and local vaults/folders to produce a Context Coverage Scorecard (`Auto-connected`, `One-step connect`, `Drop-in folder`, `Declared blind spots`) and starter `saci.config.json` (`delivery_policy: disabled`).
+- **Universal Zero-Lock-In Adapters (`saci_core/adapters.py`):** `FolderSourceAdapter` (Markdown/text/CSV/JSON/transcripts into SQLite FTS5) and pure-stdlib RFC-5545 `IcsCalendarAdapter`.
+- **Hybrid Dossier, Contradiction Detector, 3-Gate Quality Stack & Redaction Firewall (`saci_core/dossier.py`, `saci_core/quality.py`):** Verifies completeness, evidence grounding, and clarity/voice while failing closed on restricted HR, legal, and secret patterns.
+- **Automated CI & Sanitization Gate (`.github/workflows/saci-v4-ci.yml`, `scripts/sanitize_check.py`, `MIGRATION_V3_TO_V4.md`):** Preserves all v3.0 files intact alongside v4.0 and blocks proprietary/secret leaks on every PR.
+
 ## [3.0.0] — 2026-08-20
 
 ### Added

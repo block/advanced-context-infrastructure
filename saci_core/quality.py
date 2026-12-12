@@ -40,7 +40,12 @@ def evaluate_redaction(
                 matched.append(cat)
                 break
     blocked = bool(matched)
-    pointer = f"🔒 Local-only brief ready in vault for {time_label or 'upcoming'} {title[:60]}".strip()
+    safe_title = title.strip()[:60] if title else "Scheduled Sync"
+    for pats in rules.values():
+        if any(re.search(p, safe_title, re.I) for p in pats):
+            safe_title = "Confidential Sync"
+            break
+    pointer = f"🔒 Local-only brief ready in vault for {time_label or 'upcoming'} {safe_title}".strip()
     return {
         "blocked": blocked,
         "categories": matched,

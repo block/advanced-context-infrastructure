@@ -28,6 +28,9 @@ CREATE TRIGGER IF NOT EXISTS items_au AFTER UPDATE ON items BEGIN
   INSERT INTO items_fts(items_fts, rowid, title, author, body) VALUES ('delete', old.rowid, old.title, old.author, old.body);
   INSERT INTO items_fts(rowid, title, author, body) VALUES (new.rowid, new.title, new.author, new.body);
 END;
+CREATE TRIGGER IF NOT EXISTS items_ad AFTER DELETE ON items BEGIN
+  INSERT INTO items_fts(items_fts, rowid, title, author, body) VALUES ('delete', old.rowid, old.title, old.author, old.body);
+END;
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT
@@ -86,3 +89,8 @@ class LocalContextStore:
             (item_id, kind, source, title, author, ts, body, metadata_json, now),
         )
         return True
+
+    def delete_item(self, conn: sqlite3.Connection, item_id: str) -> bool:
+        """Delete an item from `items` (and via `items_ad` trigger from `items_fts`)."""
+        cur = conn.execute("DELETE FROM items WHERE id=?", (item_id,))
+        return cur.rowcount > 0

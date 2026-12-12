@@ -71,16 +71,48 @@ def cmd_dossier(vault_dir: str, topic: str, people: List[str]) -> int:
     return 0
 
 
-def cmd_brief(vault_dir: str, topic: Optional[str], dry_run: bool) -> int:
+def _parse_event_dt(ts_str: str) -> Optional[dt.datetime]:
+    s = str(ts_str or "").strip()
+    if not s:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return parsed.astimezone() if parsed.tzinfo is not None else parsed.astimezone()
+    except ValueError:
+        pass
+    try:
+        d = dt.date.fromisoformat(s[:10])
+        return dt.datetime(d.year, d.month, d.day, 23, 59, 59).astimezone()
+    except ValueError:
+        return None
+
+
+def cmd_brief(
+    vault_dir: str,
+    topic: Optional[str],
+    dry_run: bool,
+    include_past: bool = False,
+    now_dt: Optional[dt.datetime] = None,
+) -> int:
     store = LocalContextStore(vault_dir)
     conn = store.connect(read_only=True)
     events = []
+    ref_now = now_dt.astimezone() if (now_dt and now_dt.tzinfo) else (now_dt or dt.datetime.now().astimezone())
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.astimezone()
     try:
         if topic:
             events = [{"title": topic, "ts": "upcoming"}]
         else:
-            rows = conn.execute("SELECT title, ts, metadata_json FROM items WHERE kind='event' ORDER BY ts ASC LIMIT 10").fetchall()
-            events = [{"title": r["title"], "ts": r["ts"]} for r in rows]
+            rows = conn.execute("SELECT title, ts, metadata_json FROM items WHERE kind='event' ORDER BY ts ASC").fetchall()
+            upcoming = []
+            for r in rows:
+                ev_dt = _parse_event_dt(r["ts"])
+                if not include_past and ev_dt is not None and ev_dt < ref_now:
+                    continue
+                upcoming.append((ev_dt or ref_now, {"title": r["title"], "ts": r["ts"]}))
+            upcoming.sort(key=lambda pair: pair[0])
+            events = [ev for _, ev in upcoming[:10]]
     finally:
         conn.close()
 
@@ -96,9 +128,10 @@ def cmd_brief(vault_dir: str, topic: Optional[str], dry_run: bool) -> int:
             lines.append("- Blind spot: no local evidence matched yet. Run `saci ingest` first.")
         draft = "\n".join(lines)
         gates = run_quality_gates(draft, d)
-        fw = evaluate_redaction(ev["title"], draft, time_label=ev["ts"])
+        dossier_ctx = "\n".join(f"{it.get('title', '')} {it.get('snippet', '')}" for it in (d.get("items") or [])[:8])
+        fw = evaluate_redaction(ev["title"], f"{draft}\n{dossier_ctx}", time_label=ev["ts"])
         final = fw["safe_pointer"] if fw["blocked"] else draft
-        outputs.append({"title": ev["title"], "redacted": fw["blocked"], "gate": gates["overall"], "dry_run": dry_run, "message": final})
+        outputs.append({"title": ev["title"], "ts": ev["ts"], "redacted": fw["blocked"], "gate": gates["overall"], "dry_run": dry_run, "message": final})
     print(json.dumps(outputs, indent=2, ensure_ascii=False))
     return 0
 
@@ -129,6 +162,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     pb = sub.add_parser("brief", help="Generate proactive meeting briefs with Redaction Firewall + 3-Gate Quality")
     pb.add_argument("--vault", default="~/my_saci_vault")
     pb.add_argument("--topic", default=None)
+    pb.add_argument("--include-past", action="store_true", default=False)
     pb.add_argument("--dry-run", action="store_true", default=True)
 
     args = parser.parse_args(argv)
@@ -141,7 +175,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "dossier":
         return cmd_dossier(args.vault, args.topic, args.person)
     if args.cmd == "brief":
-        return cmd_brief(args.vault, args.topic, args.dry_run)
+        return cmd_brief(args.vault, args.topic, args.dry_run, include_past=args.include_past)
     return 1
 
 

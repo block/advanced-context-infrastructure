@@ -76,9 +76,73 @@ class TestPublicSaciCleanRoom(unittest.TestCase):
             # 4. Quality Gates pass grounded numbers and Redaction Firewall blocks HR/secrets
             g_ok = run_quality_gates("Budget rose from $2.0M to $3.4M after security scope.", dossier)
             self.assertEqual(g_ok["overall"], "PASS")
-            fw = evaluate_redaction("HR Review", "Performance calibration and severance options.", time_label="2:00 PM")
+            fw = evaluate_redaction("Performance Calibration Review", "Performance calibration and severance options.", time_label="2:00 PM")
             self.assertTrue(fw["blocked"])
             self.assertIn("hr_personnel", fw["categories"])
+            self.assertNotIn("Performance Calibration", fw["safe_pointer"])
+            self.assertIn("Confidential Sync", fw["safe_pointer"])
+
+    def test_cleared_and_deleted_notes_pruned_from_fts_and_upcoming_events_not_crowded(self):
+        import io
+        from contextlib import redirect_stdout
+        from saci_core.cli import cmd_brief
+
+        with tempfile.TemporaryDirectory() as td:
+            notes = Path(td) / "notes"
+            notes.mkdir()
+            n_clear = notes / "alpha_secret.md"
+            n_del = notes / "beta_delete.md"
+            n_keep = notes / "gamma_keep.md"
+            n_clear.write_text("# Alpha\nUniqueTokenClearable roadmap details.\n", encoding="utf-8")
+            n_del.write_text("# Beta\nUniqueTokenDeletable budget details.\n", encoding="utf-8")
+            n_keep.write_text("# Gamma\nUniqueTokenRetained launch details.\n", encoding="utf-8")
+
+            vault_dir = Path(td) / "vault"
+            store = LocalContextStore(str(vault_dir))
+            r1 = FolderSourceAdapter(str(notes)).ingest(store)
+            self.assertEqual(r1["upserted"], 3)
+            self.assertEqual(build_dossier(store, topic="UniqueTokenClearable")["evidence_count"], 1)
+            self.assertEqual(build_dossier(store, topic="UniqueTokenDeletable")["evidence_count"], 1)
+
+            # Clear one note to empty and delete the second note from disk -> re-ingest MUST prune both from FTS5!
+            n_clear.write_text("", encoding="utf-8")
+            n_del.unlink()
+            r2 = FolderSourceAdapter(str(notes)).ingest(store)
+            self.assertEqual(r2["deleted"], 2)
+            self.assertEqual(build_dossier(store, topic="UniqueTokenClearable")["evidence_count"], 0)
+            self.assertEqual(build_dossier(store, topic="UniqueTokenDeletable")["evidence_count"], 0)
+            self.assertEqual(build_dossier(store, topic="UniqueTokenRetained")["evidence_count"], 1)
+
+            # 12 historical events MUST NOT crowd an upcoming meeting out of `saci brief`
+            ics_lines = ["BEGIN:VCALENDAR"]
+            for i in range(12):
+                ics_lines.extend([
+                    "BEGIN:VEVENT",
+                    f"UID:past-{i:02d}",
+                    f"SUMMARY:Historical Sync {i}",
+                    f"DTSTART:202401{i + 1:02d}T150000Z",
+                    "END:VEVENT",
+                ])
+            ics_lines.extend([
+                "BEGIN:VEVENT",
+                "UID:future-01",
+                "SUMMARY:Upcoming Gamma Launch Review",
+                "DTSTART:20300615T150000Z",
+                "END:VEVENT",
+                "END:VCALENDAR",
+            ])
+            ics_path = Path(td) / "history_plus_future.ics"
+            ics_path.write_text("\n".join(ics_lines) + "\n", encoding="utf-8")
+            IcsCalendarAdapter(str(ics_path)).ingest(store)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cmd_brief(str(vault_dir), topic=None, dry_run=True)
+            self.assertEqual(rc, 0)
+            briefs = json.loads(buf.getvalue())
+            titles = [b["title"] for b in briefs]
+            self.assertIn("Upcoming Gamma Launch Review", titles)
+            self.assertFalse(any(t.startswith("Historical Sync") for t in titles))
 
 
 if __name__ == "__main__":

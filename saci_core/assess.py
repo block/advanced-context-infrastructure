@@ -236,7 +236,10 @@ def run_assessment(home_dir: Optional[str] = None, workspace_dir: str = "") -> D
             "delivery": {
                 "adapter": "local_file",
                 "prefix": "🤖",
-                "max_daily_posts": 20,
+                "max_daily_posts": 25,
+                "max_daily_runs": 80,
+                "active_start_hour": 6,
+                "active_end_hour": 22,
             },
         },
     }

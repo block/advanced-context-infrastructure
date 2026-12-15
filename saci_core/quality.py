@@ -5,6 +5,12 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 DOLLAR_RE = re.compile(r"\$\d+(?:\.\d+)?[MKmk]?\b")
+PLACEHOLDER_TOKEN_RE = re.compile(
+    r"(?<!\\)\[(?!Approval Action\b)(?!https?://)"
+    r"((?:tier|tbd|todo|name|date|time|link|url|amount|owner|metric|value|status|number|count|vendor|site|queue|person|team|insert[^\]]*|fill[^\]]*|placeholder[^\]]*|\.\.\.))"
+    r"\](?!\()",
+    re.I,
+)
 DEFAULT_REDACT_PATTERNS = {
     "hr_personnel": [
         r"performance\s+calibration",
@@ -53,16 +59,28 @@ def evaluate_redaction(
     }
 
 
+def find_unfilled_placeholders(text: str) -> List[str]:
+    """Return any unfilled template bracket placeholders (e.g. `[tier]`, `[date]`, `[TBD]`)."""
+    return sorted(set(f"[{m.group(1)}]" for m in PLACEHOLDER_TOKEN_RE.finditer(text or "")))
+
+
 def run_quality_gates(draft: str, dossier: Dict[str, Any]) -> Dict[str, Any]:
     # Gate 1: Context completeness
     ev_cnt = int(dossier.get("evidence_count") or 0)
     g1 = {"gate": "Gate 1: Completeness", "status": "PASS" if ev_cnt > 0 else "WARN", "evidence_count": ev_cnt}
 
-    # Gate 2: Evidence grounding (every cited dollar figure must appear in retrieved evidence)
+    # Gate 2: Evidence grounding & unfilled template placeholder hard-FAIL
     corpus = " ".join(f"{it.get('title', '')} {it.get('snippet', '')}" for it in (dossier.get("items") or [])).lower()
     dollars = set(d.lower() for d in DOLLAR_RE.findall(draft or ""))
     ungrounded = sorted(d for d in dollars if d not in corpus)
-    g2 = {"gate": "Gate 2: Evidence", "status": "PASS" if not ungrounded else "WARN", "ungrounded_dollars": ungrounded}
+    placeholders = find_unfilled_placeholders(draft or "")
+    g2_status = "FAIL" if placeholders else ("WARN" if ungrounded else "PASS")
+    g2 = {
+        "gate": "Gate 2: Evidence",
+        "status": g2_status,
+        "ungrounded_dollars": ungrounded,
+        "unfilled_placeholders": placeholders,
+    }
 
     # Gate 3: Basic clarity & voice check (STE-50 sentence length + no banned filler)
     sentences = [s.strip() for s in re.split(r"[.!?]+", draft or "") if s.strip()]

@@ -4,6 +4,15 @@ All notable changes to Advanced Context Infrastructure (ACI) are documented
 here. The project uses major releases for changes to trust boundaries and
 contracts, not only file format changes.
 
+## [4.0.0] — 2026-12-15 (SACI — General Availability)
+
+### Added
+- **Earned Autonomy State Machine (`saci_core/autonomy.py` + `./bin/saci autonomy`):** Measured Stage 1–4 promotion gates (`10`-draft Stage 2 rolling window at `< 15%` edit rate and `0` escapes, `14`-day Stage 3 reversible window, instant auto-demotion on any escape, and permanent Stage 4 human-trigger boundaries for external/HR/legal/confidential lanes).
+- **Pure-Stdlib OOXML Folder Ingestion (`saci_core/adapters.py`):** `FolderSourceAdapter` now extracts text from `.docx`, `.xlsx`, and `.pptx` files into SQLite FTS5 with zero third-party dependencies.
+- **Unfilled Placeholder Hard-`FAIL` Gate (`saci_core/quality.py`):** Gate 2 fails closed on unfilled bracket placeholders (`[tier]`, `[date]`, `[TBD]`, `[name]`, etc.) while preserving markdown links and approval action prefixes.
+- **Non-Meeting Calendar Filter (`saci_core/cli.py`):** `saci brief` automatically filters out personal, wellness, focus, and canceled calendar blocks so proactive briefs only target real meetings.
+- **Workday Budget Defaults (`saci_core/assess.py`):** Starter configuration now defaults to `80` daily active-hour runs (`06:00–22:00`) with `delivery_policy: disabled` until explicitly enabled.
+
 ## [4.0.0-alpha.1] — 2026-12-10 (SACI — Super Advanced Context Infrastructure)
 
 ### Added

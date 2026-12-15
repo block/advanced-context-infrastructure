@@ -9,16 +9,56 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List
 
 from .store import LocalContextStore
 
 TEXT_EXTS = {".md", ".txt", ".csv", ".json", ".rst", ".log"}
+OOXML_EXTS = {".docx", ".xlsx", ".pptx"}
+SUPPORTED_EXTS = TEXT_EXTS | OOXML_EXTS
 MAX_FILE_BYTES = 2_000_000
+
+
+def extract_ooxml_text(raw_bytes: bytes, suffix: str) -> str:
+    """Pure-stdlib text extraction for .docx, .xlsx, and .pptx files."""
+    if not raw_bytes:
+        return ""
+    ext = suffix.lower()
+    try:
+        texts: List[str] = []
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            names = zf.namelist()
+            if ext == ".docx" and "word/document.xml" in names:
+                root = ET.fromstring(zf.read("word/document.xml"))
+                for p_el in root.iter():
+                    if p_el.tag.endswith("}p"):
+                        line = "".join(t.text for t in p_el.iter() if t.tag.endswith("}t") and t.text).strip()
+                        if line:
+                            texts.append(line)
+            elif ext == ".xlsx" and "xl/sharedStrings.xml" in names:
+                root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+                for si in root.iter():
+                    if si.tag.endswith("}si"):
+                        line = "".join(t.text for t in si.iter() if t.tag.endswith("}t") and t.text).strip()
+                        if line:
+                            texts.append(line)
+            elif ext == ".pptx":
+                slide_files = sorted(n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n))
+                for sf in slide_files:
+                    root = ET.fromstring(zf.read(sf))
+                    chunks = [t.text.strip() for t in root.iter() if t.tag.endswith("}t") and t.text and t.text.strip()]
+                    if chunks:
+                        texts.append(" ".join(chunks))
+        return "\n".join(texts).strip()
+    except (zipfile.BadZipFile, ET.ParseError, KeyError):
+        return ""
 
 
 class FolderSourceAdapter:
@@ -37,7 +77,7 @@ class FolderSourceAdapter:
             for fp in sorted(self.folder.rglob("*")):
                 if not fp.is_file() or any(part.startswith(".") for part in fp.parts):
                     continue
-                if fp.suffix.lower() not in TEXT_EXTS:
+                if fp.suffix.lower() not in SUPPORTED_EXTS:
                     continue
                 scanned += 1
                 item_id = f"folder:{hashlib.sha1(str(fp).encode()).hexdigest()[:16]}"
@@ -45,7 +85,10 @@ class FolderSourceAdapter:
                     skipped_oversize += 1
                     active_ids.add(item_id)
                     continue
-                body = fp.read_text(encoding="utf-8", errors="ignore").strip()
+                if fp.suffix.lower() in OOXML_EXTS:
+                    body = extract_ooxml_text(fp.read_bytes(), fp.suffix)
+                else:
+                    body = fp.read_text(encoding="utf-8", errors="ignore").strip()
                 if not body:
                     # Cleared/empty notes must be pruned from both `items` and `items_fts`
                     if store.delete_item(conn, item_id):

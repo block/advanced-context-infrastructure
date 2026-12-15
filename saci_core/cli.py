@@ -5,14 +5,33 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 from pathlib import Path
 from typing import List, Optional
 
 from .adapters import FolderSourceAdapter, IcsCalendarAdapter
 from .assess import render_scorecard_text, run_assessment
+from .autonomy import evaluate_autonomy, record_escape
 from .dossier import build_dossier
 from .quality import evaluate_redaction, run_quality_gates
 from .store import LocalContextStore
+
+NON_MEETING_TITLE_RE = re.compile(
+    r"^(?:dns|busy\b|focus\b|hold\b|ooo\b|pto\b|lunch\b|walk\b|coffee\b|commute\b|workout\b|gym\b|no meeting day)"
+    r"|\b(?:walk around the block|walk break|coffee break|focus time|out of office|do not schedule|no meeting day|travel time|dentist|doctor appointment|haircut)\b",
+    re.I,
+)
+
+
+def is_actionable_event(title: str) -> bool:
+    s = str(title or "").strip()
+    if not s:
+        return False
+    if re.match(r"^(?:canceled|cancelled)\s*:", s, re.I):
+        return False
+    if NON_MEETING_TITLE_RE.search(s):
+        return False
+    return True
 
 
 def cmd_assess(home_dir: Optional[str], write_config: str, as_json: bool) -> int:
@@ -107,6 +126,8 @@ def cmd_brief(
             rows = conn.execute("SELECT title, ts, metadata_json FROM items WHERE kind='event' ORDER BY ts ASC").fetchall()
             upcoming = []
             for r in rows:
+                if not is_actionable_event(r["title"]):
+                    continue
                 ev_dt = _parse_event_dt(r["ts"])
                 if not include_past and ev_dt is not None and ev_dt < ref_now:
                     continue
@@ -165,6 +186,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     pb.add_argument("--include-past", action="store_true", default=False)
     pb.add_argument("--dry-run", action="store_true", default=True)
 
+    paut = sub.add_parser("autonomy", help="Evaluate Stage 1-4 earned autonomy gates (10-draft Stage 2 window)")
+    paut.add_argument("--vault", default="~/my_saci_vault")
+    paut.add_argument("--record-escape-lane", default="")
+    paut.add_argument("--record-escape-reason", default="")
+
     args = parser.parse_args(argv)
     if args.cmd == "assess":
         return cmd_assess(args.home_dir, args.write_config, args.json)
@@ -176,6 +202,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_dossier(args.vault, args.topic, args.person)
     if args.cmd == "brief":
         return cmd_brief(args.vault, args.topic, args.dry_run, include_past=args.include_past)
+    if args.cmd == "autonomy":
+        if args.record_escape_lane:
+            res = record_escape(args.vault, args.record_escape_lane, args.record_escape_reason or "policy escape")
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+            return 0
+        print(json.dumps(evaluate_autonomy(args.vault), indent=2, ensure_ascii=False))
+        return 0
     return 1
 
 

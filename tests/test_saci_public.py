@@ -144,6 +144,77 @@ class TestPublicSaciCleanRoom(unittest.TestCase):
             self.assertIn("Upcoming Gamma Launch Review", titles)
             self.assertFalse(any(t.startswith("Historical Sync") for t in titles))
 
+    def test_v4_ga_placeholder_gate_non_meeting_filter_ooxml_and_autonomy(self):
+        import io
+        import zipfile
+        from contextlib import redirect_stdout
+        from saci_core import __version__
+        from saci_core.autonomy import STAGE2_MIN_DRAFTS, evaluate_autonomy, record_escape
+        from saci_core.cli import cmd_brief, is_actionable_event
+        from saci_core.quality import find_unfilled_placeholders
+
+        self.assertEqual(__version__, "4.0.0")
+
+        # 1. Placeholder hard-FAIL gate (preserves markdown links & approval prefixes)
+        g_bad = run_quality_gates("Status sits at [tier] pending [TBD] confirmation.", {"evidence_count": 2, "items": []})
+        self.assertEqual(g_bad["overall"], "FAIL")
+        self.assertEqual(find_unfilled_placeholders("See [report](https://example.com) and [Approval Action - Open]."), [])
+
+        # 2. Non-meeting calendar filter drops personal/wellness blocks while keeping real syncs
+        self.assertFalse(is_actionable_event("Walk Around the Block"))
+        self.assertFalse(is_actionable_event("Focus Time"))
+        self.assertFalse(is_actionable_event("Canceled: Q2 Review"))
+        self.assertTrue(is_actionable_event("Q2 Architecture Review"))
+
+        # 3. Pure-stdlib OOXML (.docx) folder ingestion into FTS5 + brief filtering
+        with tempfile.TemporaryDirectory() as td:
+            notes = Path(td) / "docs"
+            notes.mkdir()
+            docx_path = notes / "q2_brief.docx"
+            with zipfile.ZipFile(docx_path, "w") as zf:
+                zf.writestr(
+                    "word/document.xml",
+                    "<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'>"
+                    "<w:body><w:p><w:r><w:t>UniqueOoxmlToken launch budget is $4.5M.</w:t></w:r></w:p></w:body></w:document>",
+                )
+            vault_dir = Path(td) / "vault"
+            store = LocalContextStore(str(vault_dir))
+            ing = FolderSourceAdapter(str(notes)).ingest(store)
+            self.assertEqual(ing["upserted"], 1)
+            d = build_dossier(store, topic="UniqueOoxmlToken")
+            self.assertEqual(d["evidence_count"], 1)
+
+            ics = Path(td) / "cal.ics"
+            ics.write_text(
+                "BEGIN:VCALENDAR\n"
+                "BEGIN:VEVENT\nUID:w1\nSUMMARY:Walk Around the Block\nDTSTART:20300615T160000Z\nEND:VEVENT\n"
+                "BEGIN:VEVENT\nUID:m1\nSUMMARY:Q2 Launch Review\nDTSTART:20300615T170000Z\nEND:VEVENT\n"
+                "END:VCALENDAR\n",
+                encoding="utf-8",
+            )
+            IcsCalendarAdapter(str(ics)).ingest(store)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cmd_brief(str(vault_dir), topic=None, dry_run=True)
+            titles = [b["title"] for b in json.loads(buf.getvalue())]
+            self.assertIn("Q2 Launch Review", titles)
+            self.assertNotIn("Walk Around the Block", titles)
+
+            # 4. Earned Autonomy 10-draft Stage 2 gate + immediate auto-demotion on escape
+            self.assertEqual(STAGE2_MIN_DRAFTS, 10)
+            jm = vault_dir / "judgment_model.jsonl"
+            jm.write_text(
+                "\n".join(json.dumps({"lane": "internal_peer_replies", "diff": {"edit_rate_pct": 7.5}}) for _ in range(10)) + "\n",
+                encoding="utf-8",
+            )
+            ev1 = {l["lane"]: l for l in evaluate_autonomy(str(vault_dir))["lanes"]}
+            self.assertTrue(ev1["internal_peer_replies"]["eligible_for_promotion"])
+            self.assertFalse(ev1["external_vendor"]["eligible_for_promotion"])
+            record_escape(str(vault_dir), "internal_peer_replies", "stale figure cited")
+            ev2 = {l["lane"]: l for l in evaluate_autonomy(str(vault_dir))["lanes"]}
+            self.assertFalse(ev2["internal_peer_replies"]["eligible_for_promotion"])
+            self.assertEqual(ev2["internal_peer_replies"]["escapes"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

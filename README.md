@@ -51,7 +51,9 @@ The deeper issue is quality: **automatically accumulated context is unaudited co
 
 **And one deliberate contrarian stance:** every memory product optimizes token efficiency; ACI optimizes **correctness**. Verification is a first-class spend — second-pass audits on high-stakes outputs, deterministic provenance/contradiction/staleness checks, a production defect log instead of a retrieval benchmark. → [`guides/quality-ceiling.md`](guides/quality-ceiling.md)
 
-**New in v3:** ACI adds an optional **Control Panel** for safe proactive collection: scheduled read-only scouts create immutable packets, a local synthesizer creates a sealed brief, and any live refresh is bounded and visibly separate. The canonical vault remains local, and no scheduled workflow writes to the vault or an external system. See [The v3 Control Panel](#the-v3-control-panel) below.
+**New in v4.0 (SACI — General Availability):** ACI v4.0 ships **SACI (Super Advanced Context Infrastructure)** — an optional, zero-dependency Python 3.9+ clean-room CLI (`./bin/saci`) that adds an External Intake Assessment Wizard (`saci assess`), universal local folder/OOXML (`.docx`/`.xlsx`/`.pptx`) and RFC-5545 `.ics` calendar ingestion into local SQLite FTS5, hybrid Context Dossiers with Contradiction Detection, a 3-Gate Quality Stack with unfilled-placeholder hard-`FAIL` and Redaction Firewall, and Stage 1–4 Earned Autonomy (`10`-draft Stage 2 gate, permanent Stage 4 human boundary). All v1–v3 file-first workflows stay 100% compatible. See [The v4.0 SACI Engine](#the-v40-saci-engine) and [`MIGRATION_V3_TO_V4.md`](MIGRATION_V3_TO_V4.md).
+
+**Introduced in v3:** ACI added an optional **Control Panel** for safe proactive collection: scheduled read-only scouts create immutable packets, a local synthesizer creates a sealed brief, and any live refresh is bounded and visibly separate. The canonical vault remains local, and no scheduled workflow writes to the vault or an external system. See [The v3 Control Panel](#the-v3-control-panel) below.
 
 The v2 organizing principle remains foundational: **know which parts of your system are deterministic and which are probabilistic, and label them.** Content is passive; rules and agents fire against it; every rule has a tier; failures get hardened down the ladder. See [The D/P Principle](#the-dp-principle-v2) below.
 
@@ -105,6 +107,41 @@ The maturity leap in this framework isn't more files — it's **explicitly separ
 The **DP tier is where most of your rules live and most of your failures happen** — the rule stays written down while adherence quietly erodes. The framework's answer is the **hardening ladder**: when a probabilistic behavior fails twice, harden it one tier down. Push mechanical work into code; keep judgment at the top. Probabilistic interprets; deterministic executes and verifies.
 
 **→ Full guide: [`guides/deterministic-vs-probabilistic.md`](guides/deterministic-vs-probabilistic.md)** — the three tiers, the hardening ladder, real production failure stories, and how to tag every rule in your quality contract.
+
+---
+
+## The v4.0 SACI Engine
+
+**SACI (Super Advanced Context Infrastructure)** turns the ACI v1–v3 architecture into a portable, pure-stdlib Python 3.9+ engine (`saci_core/` + `./bin/saci`) with zero cloud lock-in and zero third-party package dependencies.
+
+### 5-Command SACI Quickstart
+
+```bash
+# 1. Scan your existing MCP servers, local CLIs, and note folders (read-only)
+./bin/saci assess --write-config ~/my_saci_vault/saci.config.json
+
+# 2. Initialize a private local vault (chmod 700)
+./bin/saci init --vault ~/my_saci_vault --owner "Your Name"
+
+# 3. Ingest local notes/docs (.md, .txt, .csv, .json, .docx, .xlsx, .pptx) and .ics calendars into SQLite FTS5
+./bin/saci ingest --vault ~/my_saci_vault --folder ~/Documents/Notes --ics ~/Downloads/calendar.ics
+
+# 4. Build a hybrid Context Dossier with Contradiction Detection
+./bin/saci dossier --vault ~/my_saci_vault --topic "Q1 Launch Plan"
+
+# 5. Preview upcoming meeting briefs (Redaction Firewall + 3-Gate Quality Stack) and check Earned Autonomy gates
+./bin/saci brief --vault ~/my_saci_vault --dry-run
+./bin/saci autonomy --vault ~/my_saci_vault
+```
+
+### What SACI v4.0 Adds
+- **External Intake Assessment Wizard (`saci assess`):** Discovers configured MCP servers (Cursor, Claude Desktop, Claude Code, Goose, Codex), installed local CLIs, and local folders to output a Context Coverage Scorecard (`Auto-connected`, `One-step connect`, `Drop-in folder`, `Declared blind spots`) and starter config (`delivery_policy: disabled`, `80` daily active-hour runs).
+- **Universal Local Adapters (`saci_core/adapters.py`):** `FolderSourceAdapter` (with automatic deleted/empty-note FTS5 pruning and pure-stdlib `.docx`/`.xlsx`/`.pptx` text extraction) and RFC-5545 `IcsCalendarAdapter`.
+- **3-Gate Quality Stack & Redaction Firewall (`saci_core/quality.py`):** Checks context completeness, evidence grounding, clarity/voice, hard-`FAIL`s unfilled template bracket placeholders (`[tier]`, `[date]`, `[TBD]`), and redacts sensitive HR, legal, and secret patterns before delivery.
+- **Non-Meeting Filter (`saci_core/cli.py`):** Automatically filters personal, wellness, focus, and canceled calendar blocks so `saci brief` only targets real meetings.
+- **Earned Autonomy State Machine (`saci_core/autonomy.py`):** Enforces measured Stage 1–4 promotion gates (`10`-draft Stage 2 window at `< 15%` edit rate and `0` escapes; `14`-day Stage 3 window for reversible lanes; immediate auto-demotion on any escape; permanent Stage 4 human-approval boundary for external vendor, executive escalation, HR/personnel, legal/regulatory, and confidential strategy lanes).
+
+See [`MIGRATION_V3_TO_V4.md`](MIGRATION_V3_TO_V4.md) and [`CHANGELOG.md`](CHANGELOG.md) for upgrade details.
 
 ---
 
@@ -224,8 +261,23 @@ First run of the Vault Map audit on the mature source vault (28 files, ~200 cros
 
 ```text
 ├── README.md
-├── CHANGELOG.md                     # Release history and v3.0 upgrade notes
+├── CHANGELOG.md                     # Release history (v1 through v4.0.0 GA)
+├── MIGRATION_V3_TO_V4.md            # Zero-disruption v3 -> v4.0 SACI upgrade guide
 ├── COMPARISON.md                    # Field comparison
+├── bin/
+│   └── saci                         # Public clean-room SACI v4.0 CLI entrypoint
+├── saci_core/                       # Pure-stdlib Python 3.9+ SACI runtime
+│   ├── assess.py                    # 3-tier External Intake Assessment Wizard
+│   ├── adapters.py                  # Folder/OOXML (.docx/.xlsx/.pptx) & .ics adapters
+│   ├── store.py                     # Local SQLite FTS5 store (chmod 700)
+│   ├── dossier.py                   # Hybrid Context Dossier & Contradiction Detector
+│   ├── quality.py                   # 3-Gate Quality Stack, placeholder gate & Redaction Firewall
+│   ├── autonomy.py                  # Stage 1-4 Earned Autonomy & auto-demotion state machine
+│   └── cli.py                       # CLI commands (assess, init, ingest, dossier, brief, autonomy)
+├── scripts/
+│   └── sanitize_check.py            # CI sanitization gate (zero proprietary/secret leaks)
+├── tests/
+│   └── test_saci_public.py          # Clean-room end-to-end & regression test suite
 ├── templates/
 │   ├── control-panel-config.yaml    # Disabled-by-default orchestration policy
 │   ├── packet.schema.json           # Immutable packet JSON Schema
@@ -269,6 +321,7 @@ Enter based on where you are:
 | Setting up without engineering language | [`control-panel-checklist.md`](guides/control-panel-checklist.md) |
 | Adding financial health | [`financial-health.md`](guides/financial-health.md) · [`financial-health-packet.json`](templates/financial-health-packet.json) |
 | Extending the system | [`signal-scan.md`](guides/signal-scan.md) · [`multi-agent-vault.md`](guides/multi-agent-vault.md) · [`fork-and-onboard.md`](guides/fork-and-onboard.md) · [`vault-map.md`](guides/vault-map.md) |
+| Adopting SACI v4.0 CLI | [`MIGRATION_V3_TO_V4.md`](MIGRATION_V3_TO_V4.md) · [`CHANGELOG.md`](CHANGELOG.md) · `./bin/saci assess` |
 
 ---
 
